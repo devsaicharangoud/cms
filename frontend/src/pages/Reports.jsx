@@ -1,0 +1,276 @@
+import React, { useState, useEffect } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { apiFetch } from '../services/api';
+import { useToast } from '../components/Toast';
+import { 
+  ClientGrowthChart as MonthlyPublishedChart, 
+  BookingTrendsChart as ContentProgressChart, 
+  RevenueAnalyticsChart as DeveloperPerformanceChart 
+} from '../components/AnalyticsChart';
+import { 
+  Download, 
+  Printer, 
+  ShieldAlert, 
+  BarChart3, 
+  FileSpreadsheet, 
+  CheckSquare, 
+  FolderGit2, 
+  UserCheck, 
+  Clock, 
+  FileText
+} from 'lucide-react';
+
+const Reports = () => {
+  const { user } = useAuth();
+  const { addToast } = useToast();
+  
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const fetchAnalytics = async () => {
+    try {
+      setLoading(true);
+      const analytics = await apiFetch('/analytics');
+      setData(analytics);
+    } catch (err) {
+      setError('Failed to load report analytics: ' + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (['Manager', 'Admin'].includes(user.role)) {
+      fetchAnalytics();
+    }
+  }, []);
+
+  const handleDownloadCSV = async (type) => {
+    try {
+      addToast('Generating report...', 'info');
+      
+      const token = localStorage.getItem('token');
+      const response = await fetch(`http://localhost:5000/api/reports/export?type=${type}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      if (!response.ok) throw new Error('Failed to retrieve CSV export file');
+      
+      const csvContent = await response.text();
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', `${type}_summary_report_${Date.now()}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      addToast('Report downloaded successfully', 'success');
+    } catch (err) {
+      addToast('Failed to generate CSV: ' + err.message, 'error');
+    }
+  };
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  // Guard access
+  if (!['Manager', 'Admin'].includes(user.role)) {
+    return (
+      <div 
+        className="card glass-card animate-fade-in mx-auto text-center p-10 flex flex-col items-center gap-4 max-w-lg border border-red-100" 
+        style={{ marginTop: '60px' }}
+      >
+        <ShieldAlert size={48} className="text-red-500" />
+        <h2 className="text-lg font-bold text-neutral-800">Access Denied</h2>
+        <p className="text-xs text-neutral-500 leading-normal">
+          The Reports & Export analytics panel is restricted to Managers and Administrators.
+        </p>
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[75vh] text-neutral-500 font-medium">
+        Compiling reports metadata...
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="bg-red-50 text-red-600 p-6 rounded-2xl border border-red-100 m-6">
+        {error}
+      </div>
+    );
+  }
+
+  const { managerStats, chartData } = data;
+
+  return (
+    <div className="animate-fade-in flex flex-col gap-8 px-6 max-w-7xl mx-auto">
+      
+      {/* Print styles */}
+      <style dangerouslySetInnerHTML={{__html: `
+        @media print {
+          body { background: white !important; color: black !important; }
+          aside, header, .no-print, .toast-container { display: none !important; }
+          .main-content { margin-left: 0 !important; padding: 0 !important; }
+          .card { border: 1px solid #ccc !important; box-shadow: none !important; break-inside: avoid; background: white !important; }
+        }
+      `}} />
+
+      {/* Header */}
+      <div className="no-print flex justify-between items-center flex-wrap gap-4 border-b border-neutral-100 pb-5">
+        <div>
+          <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-neutral-900">Reports & Analytics</h2>
+          <p className="text-sm text-neutral-500 mt-1">
+            Download raw CSV spreadsheets and print printable PDF reports.
+          </p>
+        </div>
+        <button 
+          onClick={handlePrint} 
+          className="flex items-center gap-2 py-2.5 px-5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl shadow-sm text-xs font-semibold transition-all cursor-pointer"
+        >
+          <Printer size={16} /> Print PDF Report
+        </button>
+      </div>
+
+      {/* Printable Title (hidden on web, shown on printing) */}
+      <div className="hidden print:flex flex-col gap-2 border-b-2 border-neutral-900 pb-4 mb-6">
+        <h1 className="text-2xl font-black">Enterprise CMS System Audit Report</h1>
+        <p className="text-[10px] text-neutral-500">
+          Report Compiled: {new Date().toLocaleString()} | Generated By: {user.username} ({user.role})
+        </p>
+      </div>
+
+      {/* Export Raw Data section */}
+      <div className="no-print bg-white border border-neutral-150 rounded-3xl p-6 shadow-sm flex flex-col gap-4">
+        <div>
+          <h4 className="text-sm font-bold text-neutral-800">Export Raw Data Spreadsheets</h4>
+          <p className="text-xs text-neutral-500 mt-0.5">Click to compile and download formatted CSV/Excel reports.</p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mt-2">
+          
+          <button 
+            onClick={() => handleDownloadCSV('content_performance')} 
+            className="flex flex-col items-center gap-3 p-5 rounded-2xl border border-neutral-150 hover:bg-neutral-50 hover:shadow-md transition-all cursor-pointer text-center"
+          >
+            <FileText size={28} className="text-purple-600" />
+            <div>
+              <p className="font-bold text-xs text-neutral-800">Content Performance</p>
+              <span className="text-[9px] text-neutral-450 mt-0.5 block">View articles, edits & priority</span>
+            </div>
+          </button>
+
+          <button 
+            onClick={() => handleDownloadCSV('user_activity')} 
+            className="flex flex-col items-center gap-3 p-5 rounded-2xl border border-neutral-150 hover:bg-neutral-50 hover:shadow-md transition-all cursor-pointer text-center"
+          >
+            <UserCheck size={28} className="text-blue-500" />
+            <div>
+              <p className="font-bold text-xs text-neutral-800">User Activity Logs</p>
+              <span className="text-[9px] text-neutral-450 mt-0.5 block">Audit trails & logging history</span>
+            </div>
+          </button>
+
+          <button 
+            onClick={() => handleDownloadCSV('project_progress')} 
+            className="flex flex-col items-center gap-3 p-5 rounded-2xl border border-neutral-150 hover:bg-neutral-50 hover:shadow-md transition-all cursor-pointer text-center"
+          >
+            <FolderGit2 size={28} className="text-emerald-500" />
+            <div>
+              <p className="font-bold text-xs text-neutral-800">Project Progress</p>
+              <span className="text-[9px] text-neutral-450 mt-0.5 block">Campaigns, status & tasks</span>
+            </div>
+          </button>
+
+          <button 
+            onClick={() => handleDownloadCSV('developer_productivity')} 
+            className="flex flex-col items-center gap-3 p-5 rounded-2xl border border-neutral-150 hover:bg-neutral-50 hover:shadow-md transition-all cursor-pointer text-center"
+          >
+            <CheckSquare size={28} className="text-pink-500" />
+            <div>
+              <p className="font-bold text-xs text-neutral-800">Developer Productivity</p>
+              <span className="text-[9px] text-neutral-450 mt-0.5 block">Tasks completed per dev</span>
+            </div>
+          </button>
+
+          <button 
+            onClick={() => handleDownloadCSV('publishing_reports')} 
+            className="flex flex-col items-center gap-3 p-5 rounded-2xl border border-neutral-150 hover:bg-neutral-50 hover:shadow-md transition-all cursor-pointer text-center"
+          >
+            <Clock size={28} className="text-amber-500" />
+            <div>
+              <p className="font-bold text-xs text-neutral-800">Publishing Statistics</p>
+              <span className="text-[9px] text-neutral-450 mt-0.5 block">Status metrics distributions</span>
+            </div>
+          </button>
+
+        </div>
+      </div>
+
+      {/* Visual Analytics print-friendly card grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        {/* Statistics list */}
+        <div className="bg-white border border-neutral-150 rounded-3xl p-6 shadow-sm flex flex-col gap-4">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-400 border-b border-neutral-50 pb-3">
+            System Workspace Summary
+          </h4>
+          <div className="flex flex-col gap-4 text-xs font-semibold text-neutral-700">
+            <div className="flex justify-between items-center border-b border-dashed border-neutral-150 pb-2">
+              <span>Total Active Drafts:</span>
+              <strong className="text-neutral-900">{managerStats.activeContent}</strong>
+            </div>
+            <div className="flex justify-between items-center border-b border-dashed border-neutral-150 pb-2">
+              <span>Pending Moderation Reviews:</span>
+              <strong className="text-amber-500">{managerStats.pendingReviews}</strong>
+            </div>
+            <div className="flex justify-between items-center border-b border-dashed border-neutral-150 pb-2">
+              <span>Approved & Live Content:</span>
+              <strong className="text-emerald-600">{managerStats.completedContent}</strong>
+            </div>
+            <div className="flex justify-between items-center border-b border-dashed border-neutral-150 pb-2">
+              <span>Active Projects Tracked:</span>
+              <strong className="text-neutral-900">{managerStats.totalProjects}</strong>
+            </div>
+            <div className="flex justify-between items-center border-b border-dashed border-neutral-150 pb-2">
+              <span>Total Developers:</span>
+              <strong className="text-purple-600">{managerStats.totalDevelopers}</strong>
+            </div>
+            <div className="flex justify-between items-center">
+              <span>Upcoming Deadlines:</span>
+              <strong className="text-red-500">{managerStats.upcomingDeadlines}</strong>
+            </div>
+          </div>
+        </div>
+
+        {/* Content Progress */}
+        <div className="bg-white border border-neutral-150 rounded-3xl p-6 shadow-sm flex flex-col gap-4 lg:col-span-2">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-400 border-b border-neutral-50 pb-3">
+            Content Workflow Distribution
+          </h4>
+          <ContentProgressChart data={chartData.contentProgress} />
+        </div>
+
+      </div>
+
+      {/* Developer Productivity Bar Chart */}
+      <div className="bg-white border border-neutral-150 rounded-3xl p-6 shadow-sm flex flex-col gap-4">
+        <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-400 border-b border-neutral-50 pb-3">
+          Developer Performance Summary (Approved Content Count)
+        </h4>
+        <DeveloperPerformanceChart data={chartData.developerPerformance} />
+      </div>
+
+    </div>
+  );
+};
+
+export default Reports;
